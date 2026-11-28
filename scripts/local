@@ -1,0 +1,89 @@
+#!/bin/sh
+set -eu
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+runtime=${INCIDENT_RUNTIME:-"$repo/../runtime"}
+runtime=$(CDPATH='' cd -- "$runtime" && pwd)
+pg="$runtime/postgresql/bin"
+mongod="$runtime/build/mongodb-macos-aarch64--8.0.16/bin/mongod"
+python="$runtime/venv/bin/python"
+pg_port=${INCIDENT_PG_PORT:-55432}
+mongo_port=${INCIDENT_MONGO_PORT:-57017}
+http_port=${INCIDENT_HTTP_PORT:-5088}
+
+cd "$repo"
+umask 077
+mkdir -p "$runtime/db/mongo" "$runtime/logs" "$runtime/model"
+if [ ! -e "$runtime/credentials.env" ]; then
+    "$python" -c '
+import os, secrets, sys
+path = sys.argv[1]
+with open(path, "x", encoding="utf-8") as handle:
+    for name in ("INCIDENT_INTAKE_TOKEN", "INCIDENT_OPERATOR_TOKEN", "PG_SECRET", "MONGO_ADMIN_SECRET", "MONGO_SECRET"):
+        print(f"{name}={secrets.token_hex(24)}", file=handle)
+' "$runtime/credentials.env"
+fi
+. "$runtime/credentials.env"
+export INCIDENT_INTAKE_TOKEN INCIDENT_OPERATOR_TOKEN
+export INCIDENT_MODEL=${INCIDENT_MODEL:-"$runtime/model/router.pt"}
+export INCIDENT_PG_DSN="host=127.0.0.1 port=$pg_port dbname=postgres user=incident_local password=$PG_SECRET"
+export INCIDENT_MONGO_URI="mongodb://incident_local:$MONGO_SECRET@127.0.0.1:$mongo_port/incident_routing"
+export INCIDENT_MONGO_DB=incident_routing
+export OMP_NUM_THREADS=1
+export PYTHONPYCACHEPREFIX="$runtime/cache/python"
+
+mongo_running() {
+    [ -s "$runtime/db/mongo.pid" ] || return 1
+    mongo_pid=$(cat "$runtime/db/mongo.pid")
+    case $(ps -p "$mongo_pid" -o command=) in
+        *"$mongod"*"--dbpath $runtime/db/mongo"*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+case ${1:-} in
+    start-db)
+        if [ ! -s "$runtime/db/postgres/PG_VERSION" ]; then
+            printf '%s\n' "$PG_SECRET" > "$runtime/db/postgres-password"
+            "$pg/initdb" -D "$runtime/db/postgres" -U incident_local --auth=scram-sha-256 \
+                --pwfile="$runtime/db/postgres-password" --no-locale --encoding=UTF8
+            rm -f "$runtime/db/postgres-password"
+        fi
+        if ! "$pg/pg_ctl" -D "$runtime/db/postgres" status >/dev/null; then
+            "$pg/pg_ctl" -D "$runtime/db/postgres" -l "$runtime/logs/postgres.log" \
+                -o "-p $pg_port -h 127.0.0.1 -c unix_socket_directories=''" -w start
+        fi
+        if ! mongo_running; then
+            "$mongod" --dbpath "$runtime/db/mongo" --bind_ip 127.0.0.1 --port "$mongo_port" --auth --fork \
+                --pidfilepath "$runtime/db/mongo.pid" --logpath "$runtime/logs/mongo.log" --wiredTigerCacheSizeGB 0.25
+        fi
+        MONGO_PORT="$mongo_port" MONGO_ADMIN_SECRET="$MONGO_ADMIN_SECRET" MONGO_SECRET="$MONGO_SECRET" \
+            "$python" -m incident_routing.mongo_local
+        "$python" -m flask --app incident_routing.app migrate
+        ;;
+    stop-db)
+        if mongo_running; then kill -TERM "$mongo_pid"; fi
+        if "$pg/pg_ctl" -D "$runtime/db/postgres" status >/dev/null; then
+            "$pg/pg_ctl" -D "$runtime/db/postgres" -m fast -w stop
+        fi
+        ;;
+    train)
+        exec "$python" -m incident_routing.train --output "$INCIDENT_MODEL" --report "$runtime/model/evaluation.json"
+        ;;
+    serve)
+        exec "$python" -m gunicorn --bind "127.0.0.1:$http_port" --workers "${INCIDENT_WORKERS:-2}" \
+            --threads "${INCIDENT_THREADS:-4}" 'incident_routing.app:create_app()'
+        ;;
+    tokens)
+        printf 'Operator token: %s\nIntake token: %s\n' "$INCIDENT_OPERATOR_TOKEN" "$INCIDENT_INTAKE_TOKEN"
+        ;;
+    check)
+        exec "$python" -m unittest discover -s tests -v
+        ;;
+    benchmark)
+        exec "$python" -m incident_routing.benchmark "http://127.0.0.1:$http_port" "$runtime/logs"
+        ;;
+    *)
+        echo "Usage: $0 {train|start-db|serve|tokens|check|benchmark|stop-db}" >&2
+        exit 2
+        ;;
+esac

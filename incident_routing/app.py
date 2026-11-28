@@ -1,5 +1,6 @@
 import hmac
 import os
+import pickle
 import time
 
 from flask import Flask, g, jsonify, request
@@ -25,7 +26,7 @@ def create_app():
     artifact = os.environ["INCIDENT_MODEL"]
     try:
         router = Router(artifact)
-    except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, EOFError, pickle.UnpicklingError):
         router = None
         app.logger.warning("incident_model_unavailable")
 
@@ -98,9 +99,10 @@ def create_app():
             return jsonify(error="Use application/json."), 415
         try:
             alert = validate_alert(request.get_json())
-            incident, created = store.ingest(alert, route)
         except ValueError as error:
             return jsonify(error=str(error)), 422
+        try:
+            incident, created = store.ingest(alert, route)
         except EventConflict:
             return jsonify(error="This event ID is already in use for another payload."), 409
         return jsonify(incident), 201 if created else 200

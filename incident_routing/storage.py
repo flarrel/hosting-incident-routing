@@ -40,7 +40,10 @@ class Store:
         except DuplicateKeyError:
             # A concurrent upsert can win the same ID. Compare the winning document below.
             pass
-        if self.raw.find_one({"_id": event_id}, {"payload": 1})["payload"] != alert:
+        raw = self.raw.find_one({"_id": event_id}, {"payload": 1})
+        if raw is None:
+            raise PyMongoError("Raw alert unavailable after upsert.")
+        if raw["payload"] != alert:
             raise EventConflict(event_id)
         with self.connect() as conn:
             existing = conn.execute("SELECT * FROM incidents WHERE event_id = %s", (event_id,)).fetchone()

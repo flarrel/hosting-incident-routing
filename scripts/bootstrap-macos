@@ -1,0 +1,58 @@
+#!/bin/sh
+set -eu
+export LC_ALL=C
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+runtime=${INCIDENT_RUNTIME:-"$repo/../runtime"}
+pg_version=16.11
+mongo_version=8.0.16
+if [ "$(uname -sm)" != "Darwin arm64" ]; then
+    echo "Use Apple Silicon macOS for this bootstrap, or configure the services manually." >&2
+    exit 1
+fi
+mkdir -p "$runtime/downloads" "$runtime/cache" "$runtime/build" "$runtime/logs"
+runtime=$(CDPATH='' cd -- "$runtime" && pwd)
+export PIP_CACHE_DIR="$runtime/cache/pip"
+if [ ! -x "$runtime/venv/bin/python" ]; then
+    python3 -m venv "$runtime/venv"
+fi
+python="$runtime/venv/bin/python"
+if ! "$python" -m pip install --no-index --find-links "$runtime/downloads" -r "$repo/requirements.txt"; then
+    "$python" -m pip download --only-binary=:all: --dest "$runtime/downloads" -r "$repo/requirements.txt"
+    "$python" -m pip install --no-index --find-links "$runtime/downloads" -r "$repo/requirements.txt"
+fi
+download() {
+    if [ ! -s "$2" ]; then
+        curl -fLsS --retry 2 "$1" -o "$2.part"
+        mv "$2.part" "$2"
+    fi
+}
+verify_archive() {
+    expected=$(awk 'NR == 1 { print $1 }' "$2")
+    actual=$(shasum -a 256 "$1" | awk '{ print $1 }')
+    if [ "$expected" != "$actual" ]; then
+        echo "Checksum mismatch for $1" >&2
+        exit 1
+    fi
+}
+cd "$runtime/downloads"
+if [ ! -x "$runtime/postgresql/bin/postgres" ]; then
+    pg_archive="postgresql-$pg_version.tar.bz2"
+    pg_url="https://ftp.postgresql.org/pub/source/v$pg_version/$pg_archive"
+    download "$pg_url" "$pg_archive"
+    download "$pg_url.sha256" "$pg_archive.sha256"
+    verify_archive "$pg_archive" "$pg_archive.sha256"
+    tar -xjf "$pg_archive" -C "$runtime/build"
+    (
+        cd "$runtime/build/postgresql-$pg_version"
+        ./configure --prefix="$runtime/postgresql" --without-icu --without-readline --without-zlib
+        make -s -j 6
+        make -s install
+    ) > "$runtime/logs/postgres-build.log" 2>&1
+fi
+if [ ! -x "$runtime/build/mongodb-macos-aarch64--$mongo_version/bin/mongod" ]; then
+    mongo_url="https://fastdl.mongodb.org/osx/mongodb-macos-arm64-$mongo_version.tgz"
+    download "$mongo_url" mongodb.tgz
+    download "$mongo_url.sha256" mongodb.sha256
+    verify_archive mongodb.tgz mongodb.sha256
+    tar -xzf mongodb.tgz -C "$runtime/build"
+fi
