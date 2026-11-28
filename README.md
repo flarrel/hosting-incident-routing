@@ -45,3 +45,9 @@ The local load check used 250 alert submissions at concurrency 10 on Apple Silic
 The Dockerfile packages the web service and trains the synthetic model during image build. Use an authenticated PostgreSQL connection string as `INCIDENT_PG_DSN`, an authenticated MongoDB URL as `INCIDENT_MONGO_URI`, and distinct random values for `INCIDENT_INTAKE_TOKEN` and `INCIDENT_OPERATOR_TOKEN`. Set `INCIDENT_MONGO_DB` if the default database name differs.
 
 Run `python -m flask --app incident_routing.app migrate` once with the target environment before starting the service. The image listens on `PORT` when provided and supports `INCIDENT_WORKERS` and `INCIDENT_THREADS`. Terminate HTTPS at the hosting ingress and use `/ready` for service health checks. When both databases are healthy and the model is unavailable, `/ready` reports that routing has degraded to manual review.
+
+### Cloud verification
+
+The service was deployed to a temporary Linux VM with PostgreSQL and MongoDB bound to loopback. HTTPS readiness and the unauthenticated incident API response were verified from outside the VM. All seven integration checks passed on the VM.
+
+A load run sent 250 synthetic alerts at concurrency 10 per worker setting. One worker handled **129 requests/s** at **107.40 ms p95**. After adding a second Gunicorn worker and allowing it to warm up, the service handled **146 requests/s** at **103.27 ms p95**. Both runs had zero errors. Request logs showed both worker processes serving intake traffic. A run immediately after adding the worker reached **94 requests/s**, so warm-up affected the result. This measured a manual worker increase on one VM.
