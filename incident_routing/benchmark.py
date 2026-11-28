@@ -8,14 +8,17 @@ import statistics
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPConnection
 from pathlib import Path
-from urllib.error import HTTPError, URLError
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.parse import urlsplit
 
 from .fixtures import dataset
 
 
 def run(url, output_directory):
+    endpoint = urlsplit(url)
+    if endpoint.scheme != "http" or endpoint.hostname not in ("127.0.0.1", "localhost"):
+        raise ValueError("The benchmark requires a local HTTP endpoint.")
     token = os.environ["INCIDENT_INTAKE_TOKEN"]
     run_id = uuid.uuid4().hex[:12]
     rows = [alert for alert, _ in dataset("test")]
@@ -23,19 +26,21 @@ def run(url, output_directory):
 
     def submit(index):
         alert = {**rows[index], "event_id": f"bench-{run_id}-{index}"}
-        request = Request(url + "/api/alerts", data=json.dumps(alert).encode(), headers={
-            "Authorization": "Bearer " + token,
-            "Content-Type": "application/json",
-        })
+        payload = json.dumps(alert).encode()
         started = time.perf_counter()
+        connection = HTTPConnection(endpoint.hostname, endpoint.port, timeout=10)
         try:
-            with build_opener(ProxyHandler({})).open(request, timeout=10) as response:
-                response.read()
-                status = response.status
-        except HTTPError as error:
-            status = error.code
-        except (TimeoutError, URLError):
+            connection.request("POST", "/api/alerts", body=payload, headers={
+                "Authorization": "Bearer " + token,
+                "Content-Type": "application/json",
+            })
+            response = connection.getresponse()
+            response.read()
+            status = response.status
+        except OSError:
             status = 0
+        finally:
+            connection.close()
         return (time.perf_counter() - started) * 1_000, status
 
     for index in range(count, count + 12):

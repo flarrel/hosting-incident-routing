@@ -1,0 +1,7 @@
+**
+!requirements.txt
+!incident_routing/
+!incident_routing/**
+!scripts/
+!scripts/serve
+**/__pycache__/

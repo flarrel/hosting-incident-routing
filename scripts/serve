@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+bind=${INCIDENT_BIND:-127.0.0.1}
+port=${INCIDENT_HTTP_PORT:-${PORT:-5088}}
+python=${INCIDENT_PYTHON:-python}
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}
+exec "$python" -m gunicorn --bind "$bind:$port" --workers "${INCIDENT_WORKERS:-2}" \
+    --threads "${INCIDENT_THREADS:-4}" 'incident_routing.app:create_app()'

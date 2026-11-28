@@ -70,8 +70,7 @@ case ${1:-} in
         exec "$python" -m incident_routing.train --output "$INCIDENT_MODEL" --report "$runtime/model/evaluation.json"
         ;;
     serve)
-        exec "$python" -m gunicorn --bind "127.0.0.1:$http_port" --workers "${INCIDENT_WORKERS:-2}" \
-            --threads "${INCIDENT_THREADS:-4}" 'incident_routing.app:create_app()'
+        INCIDENT_PYTHON="$python" INCIDENT_BIND=127.0.0.1 INCIDENT_HTTP_PORT="$http_port" exec "$repo/scripts/serve"
         ;;
     tokens)
         printf 'Operator token: %s\nIntake token: %s\n' "$INCIDENT_OPERATOR_TOKEN" "$INCIDENT_INTAKE_TOKEN"
