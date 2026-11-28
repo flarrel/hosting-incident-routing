@@ -1,0 +1,45 @@
+:root {
+  color: #253047;
+  background: #f3f5fa;
+  font: 16px/1.5 system-ui, sans-serif;
+  --ink: #172138;
+  --muted: #52617b;
+  --accent: #243c9a;
+  --line: #ccd5e4;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+.shell { width: min(calc(100% - 2rem), 72rem); margin-inline: auto; }
+.page-header { padding: 2.4rem 0 4rem; background: #182747; color: #fff; }
+.page-header p { color: #e1e8fb; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(1.85rem, 4vw, 2.65rem); line-height: 1.2; }
+h2 { color: var(--ink); font-size: 1.13rem; }
+h3 { font-size: 1rem; overflow-wrap: anywhere; }
+p { color: var(--muted); margin-top: .25rem; }
+main { position: relative; margin-top: -1.7rem; padding-bottom: 2rem; }
+.panel { padding: 1.15rem; border: 1px solid var(--line); border-radius: .65rem; background: #fff; min-width: 0; }
+.credentials, .section-header, .inline, .incident-actions { display: flex; align-items: center; gap: .75rem; }
+.credentials, .section-header { justify-content: space-between; flex-wrap: wrap; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, .44fr); align-items: start; gap: 1rem; margin-top: 1rem; }
+label { display: block; font-size: .85rem; font-weight: 650; }
+button, input, select { border-radius: .4rem; font: inherit; padding: .42rem .65rem; min-height: 2.45rem; }
+input, select { border: 1px solid #8796b2; color: var(--ink); background: white; min-width: 0; }
+button { border: 1px solid transparent; background: var(--accent); color: white; cursor: pointer; white-space: nowrap; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 3px solid #5369d9; outline-offset: 2px; }
+#intake-form { display: grid; gap: .42rem; margin-top: .8rem; }
+#intake-form button { justify-self: start; margin-top: .3rem; }
+#intake-status:empty { display: none; }
+#incidents { display: grid; gap: .65rem; margin: 0; padding: 0; list-style: none; }
+#incidents:not(:empty) { margin-top: 1rem; }
+.incident { border: 1px solid var(--line); border-radius: .45rem; padding: .8rem; }
+.incident-details { font-size: .87rem; overflow-wrap: anywhere; }
+.incident-actions { flex-wrap: wrap; margin-top: .65rem; }
+.incident-actions button { background: #fff; color: var(--accent); border-color: #8796b2; }
+
+@media (max-width: 43rem) {
+  .workspace { grid-template-columns: 1fr; }
+  .credentials input { width: min(56vw, 16rem); }
+}

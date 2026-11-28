@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hosting Incident Routing</title>
+  <link rel="stylesheet" href="/static/console.css">
+  <script type="module" src="/static/console.js"></script>
+</head>
+<body>
+  <header class="page-header">
+    <div class="shell">
+      <h1>Hosting Incident Routing</h1>
+      <p>Review monitoring alerts and route them to the right queue.</p>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="credentials panel" aria-labelledby="access-title">
+      <div>
+        <h2 id="access-title">Operator access</h2>
+        <p>Enter your operator token to load the incident queue.</p>
+      </div>
+      <form id="access-form">
+        <label for="operator-token">Operator token</label>
+        <div class="inline">
+          <input id="operator-token" type="password" required autocomplete="off">
+          <button type="submit">Open queue</button>
+        </div>
+      </form>
+    </section>
+
+    <div class="workspace">
+      <section class="panel" aria-labelledby="queue-title">
+        <div class="section-header">
+          <div>
+            <h2 id="queue-title">Incident queue</h2>
+            <p id="queue-status" role="status">Queue locked.</p>
+          </div>
+          <form id="filter-form" class="inline">
+            <label for="queue-filter">Queue</label>
+            <select id="queue-filter" disabled>
+              <option value="">All queues</option>
+              <option value="manual_review">Manual review</option>
+              <option value="availability">Availability</option>
+              <option value="capacity">Capacity</option>
+              <option value="certificates">Certificates</option>
+            </select>
+          </form>
+        </div>
+        <ul id="incidents" aria-label="Incidents"></ul>
+      </section>
+      <aside class="panel" aria-labelledby="intake-title">
+        <h2 id="intake-title">Sample alert</h2>
+        <p>Send a synthetic alert with your intake token to test the workflow.</p>
+        <form id="intake-form">
+          <label for="sample">Scenario</label>
+          <select id="sample">
+            <option value="availability">Origin timeout</option>
+            <option value="capacity">Storage pressure</option>
+            <option value="certificates">Certificate near expiry</option>
+          </select>
+          <label for="intake-token">Intake token</label>
+          <input id="intake-token" type="password" required autocomplete="off">
+          <button type="submit">Send alert</button>
+        </form>
+        <p id="intake-status" role="status"></p>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
